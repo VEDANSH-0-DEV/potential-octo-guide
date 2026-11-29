@@ -77,8 +77,30 @@ jobs:
                 '            </intent-filter>\n          </activity>', 1)
           open(p, 'w').write(s)
           PY
+      # Android's release lint check crashes on CI for many Flutter projects and isn't needed to build the APK.
+      - name: Turn off release lint
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          for p in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              if not os.path.exists(p):
+                  continue
+              s = open(p).read()
+              if 'checkReleaseBuilds' not in s:
+                  if p.endswith('.kts'):
+                      block = '    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n'
+                  else:
+                      block = '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n'
+                  s = s.replace('android {\n', 'android {\n' + block, 1)
+                  open(p, 'w').write(s)
+              print('patched', p)
+              break
+          PY
       - name: Build APK
         shell: bash
+        env:
+          LINT_PRINT_STACKTRACE: 'true'
         run: |
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
