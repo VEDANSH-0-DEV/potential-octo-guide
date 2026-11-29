@@ -15,7 +15,7 @@ final sb = Supabase.instance.client;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(url: Config.url, anonKey: Config.anonKey);
+  await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
   runApp(const DhartiputraApp());
 }
 

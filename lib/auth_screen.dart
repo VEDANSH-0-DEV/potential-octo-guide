@@ -48,7 +48,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _google() async {
     try {
-      await sb.auth.signInWithOAuth(OAuthProvider.google, redirectTo: kIsWeb ? null : Config.mobileRedirect);
+      await sb.auth.signInWithOAuth(OAuthProvider.google, redirectTo: kIsWeb ? null : AppConfig.mobileRedirect);
     } catch (_) {
       _say('Google sign-in didn’t start. Check that Google is enabled in Supabase.', error: true);
     }

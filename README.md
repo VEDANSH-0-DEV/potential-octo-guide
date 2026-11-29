@@ -38,6 +38,11 @@ The file has a BOM so Excel shows Hindi text correctly. Exports include date of 
 release when you push a tag like `v1.0.0`. Add repository secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY` first.
 The APK is built with Flutter's debug signing; add your own keystore before publishing to the Play Store.
 
+## Android release builds
+`flutter create` leaves the INTERNET permission out of the release manifest. The GitHub workflow adds it for you;
+if you build locally, add `<uses-permission android:name="android.permission.INTERNET"/>` above `<application` in
+`android/app/src/main/AndroidManifest.xml`.
+
 ## Google sign-in
 Supabase -> Authentication -> Providers -> Google: add your Google client ID and secret.
 Add `io.dhartiputra.app://login-callback` to Authentication -> URL Configuration -> Redirect URLs.
