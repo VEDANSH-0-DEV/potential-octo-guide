@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 
 import 'main.dart' show sb;
 import 'theme.dart';
@@ -157,7 +158,7 @@ class _ProfileWizardState extends State<ProfileWizard> {
       TextButton(onPressed: _pickPhoto, child: Text(img == null ? 'Add a profile photo' : 'Change photo')),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(
-        value: _title,
+        initialValue: _title,
         decoration: const InputDecoration(labelText: 'Title'),
         items: _titles.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
         onChanged: (x) => setState(() => _title = x ?? _title),
