@@ -24,6 +24,9 @@ jobs:
           cache: true
       # The repo holds lib/ and pubspec only; this generates the platform runners.
       - run: flutter create --org io.dhartiputra --project-name dhartiputra .
+      # The generated sample test is for a counter app we don't have.
+      - run: rm -rf test
+        shell: bash
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
 
@@ -41,6 +44,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --org io.dhartiputra --project-name dhartiputra .
+      # The generated sample test is for a counter app we don't have.
+      - run: rm -rf test
+        shell: bash
       - run: flutter pub get
       - name: Build APK
         run: >
@@ -62,6 +68,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --org io.dhartiputra --project-name dhartiputra .
+      # The generated sample test is for a counter app we don't have.
+      - run: rm -rf test
+        shell: bash
       - run: flutter pub get
       - name: Build Windows
         shell: bash
