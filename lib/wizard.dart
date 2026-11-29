@@ -10,8 +10,11 @@ import 'theme.dart';
 
 /// Six-step profile form. Pass [initial] to edit an existing profile.
 class ProfileWizard extends StatefulWidget {
-  const ProfileWizard({super.key, this.initial, required this.onSaved});
+  const ProfileWizard({super.key, this.initial, this.targetId, required this.onSaved});
   final Map<String, dynamic>? initial;
+
+  /// Set when an admin edits another member's profile.
+  final String? targetId;
   final VoidCallback onSaved;
   @override
   State<ProfileWizard> createState() => _ProfileWizardState();
@@ -298,7 +301,7 @@ class _ProfileWizardState extends State<ProfileWizard> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final uid = sb.auth.currentUser!.id;
+      final uid = widget.targetId ?? sb.auth.currentUser!.id;
       String? url = _photoUrl;
       if (_photo != null) {
         await sb.storage.from('avatars').uploadBinary('$uid.jpg', _photo!,
@@ -307,7 +310,7 @@ class _ProfileWizardState extends State<ProfileWizard> {
       }
       String? n(String k) => v(k).isEmpty ? null : v(k);
       final p = _sameAddr ? 'res' : 'perm';
-      await sb.from('profiles').upsert({
+      final data = <String, dynamic>{
         'id': uid,
         'title': _title,
         'first_name': v('first_name'),
@@ -335,7 +338,13 @@ class _ProfileWizardState extends State<ProfileWizard> {
             .toList(),
         'photo_url': url,
         'updated_at': DateTime.now().toIso8601String(),
-      });
+      };
+      if (widget.initial != null) {
+        data.remove('id');
+        await sb.from('profiles').update(data).eq('id', uid);
+      } else {
+        await sb.from('profiles').upsert(data);
+      }
       if (!mounted) return;
       widget.onSaved();
       if (Navigator.of(context).canPop()) Navigator.of(context).pop();
@@ -365,7 +374,7 @@ class _ProfileWizardState extends State<ProfileWizard> {
         leading: _step > 0
             ? IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => setState(() => _step--))
             : (editing ? IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()) : null),
-        title: Text('Step ${_step + 1} of 6', style: TextStyle(fontSize: 14, color: soil.withValues(alpha: .6))),
+        title: Text(widget.targetId != null ? 'Editing member, step ${_step + 1} of 6' : 'Step ${_step + 1} of 6', style: TextStyle(fontSize: 14, color: soil.withValues(alpha: .6))),
       ),
       body: SafeArea(
         child: Center(

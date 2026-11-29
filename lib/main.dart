@@ -5,6 +5,7 @@ import 'admin_screen.dart';
 import 'auth_screen.dart';
 import 'config.dart';
 import 'directory.dart';
+import 'news_screen.dart';
 import 'pending_screen.dart';
 import 'profile_view.dart';
 import 'theme.dart';
@@ -103,6 +104,7 @@ class _HomeShellState extends State<HomeShell> {
         body: SafeArea(
           child: IndexedStack(index: _tab, children: [
             const DirectoryScreen(),
+            NewsScreen(isAdmin: _isAdmin, authorName: fullName(widget.me)),
             ProfileView(id: widget.me['id'], isMe: true, onChanged: widget.onChanged),
             if (_isAdmin) const AdminScreen(),
           ]),
@@ -110,8 +112,9 @@ class _HomeShellState extends State<HomeShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tab,
           onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: const [
+          destinations: [
             NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Members'),
+            NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'News'),
             NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'My profile'),
             if (_isAdmin)
               NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'Admin'),

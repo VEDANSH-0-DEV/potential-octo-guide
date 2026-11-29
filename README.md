@@ -10,6 +10,8 @@ and browse a searchable directory.
   profession, designation, organisation, ministry, office/residence/permanent addresses,
   office and home phones, two mobiles, father's name, date of birth, spouse, children, photo
 - Admin tab (admins only): approve or reject new members, remove access, export everyone or approved members to CSV
+- Admins can edit any member's details and photo from the Admin tab (Edit details)
+- News tab: admins post, pin, edit and delete announcements; approved members read them
 - New sign-ups start as pending and see a waiting screen until an admin approves them
 - Members directory: search by name, city, work or organisation; filter by state
 - Profile page shows age (not date of birth) and tap-to-call / tap-to-email
@@ -17,7 +19,7 @@ and browse a searchable directory.
 ## Setup
 1. `flutter create --org io.dhartiputra --project-name dhartiputra .` (run inside this folder; adds android/ios/windows runners and keeps lib/)
 2. `flutter pub get`
-3. Supabase: SQL Editor -> run `supabase/schema.sql`, then `supabase/admin.sql`
+3. Supabase: SQL Editor -> run `supabase/schema.sql`, then `supabase/admin.sql`, then `supabase/admin_tools.sql`
 4. Put your URL and anon key in `lib/config.dart` (or pass `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`)
 5. `flutter run`
 6. Sign in, save your own profile, then make yourself the first admin in the SQL Editor:

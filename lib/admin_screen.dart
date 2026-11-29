@@ -4,6 +4,7 @@ import 'csv_export.dart';
 import 'main.dart' show sb;
 import 'profile_view.dart';
 import 'theme.dart';
+import 'wizard.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -47,6 +48,18 @@ class _AdminScreenState extends State<AdminScreen> {
       _toast('${m['first_name']} ${status == 'approved' ? 'approved' : 'moved to rejected'}.');
     } catch (_) {
       _toast('Couldn’t update ${m['first_name']}. Check your connection and try again.');
+    }
+  }
+
+  Future<void> _edit(Map<String, dynamic> m) async {
+    try {
+      final full = await sb.from('profiles').select().eq('id', m['id']).single();
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProfileWizard(initial: full, targetId: m['id'], onSaved: _load),
+      ));
+    } catch (_) {
+      _toast('Couldn’t open this profile. Try again.');
     }
   }
 
@@ -153,6 +166,8 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
               const SizedBox(height: 10),
               Row(children: [
+                TextButton(onPressed: () => _edit(m), child: const Text('Edit details')),
+                const SizedBox(width: 4),
                 if (m['status'] != 'approved')
                   FilledButton(
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
