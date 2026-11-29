@@ -49,7 +49,7 @@ String _cell(dynamic v) {
 
 /// Builds the CSV for all profiles ([status] null = everyone), then shares it
 /// (Android/iOS) or saves it to Downloads (Windows). Returns a message to show.
-Future<String> exportProfilesCsv({String? status}) async {
+Future<String> exportProfilesCsv({String? status, List<String>? ids}) async {
   final rows = <Map<String, dynamic>>[];
   for (var from = 0;; from += 1000) {
     var q = sb.from('profiles').select();
@@ -57,6 +57,10 @@ Future<String> exportProfilesCsv({String? status}) async {
     final page = await q.order('serial_no').range(from, from + 999);
     rows.addAll(List<Map<String, dynamic>>.from(page));
     if (page.length < 1000) break;
+  }
+  if (ids != null) {
+    final keep = ids.toSet();
+    rows.retainWhere((r) => keep.contains(r['id']));
   }
   if (rows.isEmpty) return 'Nothing to export yet.';
 
@@ -75,7 +79,7 @@ Future<String> exportProfilesCsv({String? status}) async {
 
   // BOM so Excel reads Hindi and other non-English text correctly.
   final bytes = [0xEF, 0xBB, 0xBF, ...utf8.encode(lines.join('\r\n'))];
-  final name = 'dhartiputra_${status ?? 'all'}_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
+  final name = 'dhartiputra_${ids != null ? 'selected' : (status ?? 'all')}_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
 
   if (Platform.isAndroid || Platform.isIOS) {
     final file = File('${(await getTemporaryDirectory()).path}/$name');

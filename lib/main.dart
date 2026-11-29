@@ -106,7 +106,7 @@ class _HomeShellState extends State<HomeShell> {
             const DirectoryScreen(),
             NewsScreen(isAdmin: _isAdmin, authorName: fullName(widget.me)),
             ProfileView(id: widget.me['id'], isMe: true, onChanged: widget.onChanged),
-            if (_isAdmin) const AdminScreen(),
+            if (_isAdmin) AdminScreen(adminName: fullName(widget.me)),
           ]),
         ),
         bottomNavigationBar: NavigationBar(

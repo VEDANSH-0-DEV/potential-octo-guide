@@ -9,8 +9,11 @@ and browse a searchable directory.
 - Every field from your list: serial no. (auto), title, first/second name, surname or gotra, two emails,
   profession, designation, organisation, ministry, office/residence/permanent addresses,
   office and home phones, two mobiles, father's name, date of birth, spouse, children, photo
-- Admin tab (admins only): approve or reject new members, remove access, export everyone or approved members to CSV
-- Admins can edit any member's details and photo from the Admin tab (Edit details)
+- Admin panel (admins only), four tabs:
+  - Overview: counts, a pending-approval banner, where members live
+  - Members: search, filter, sort; approve/reject/move to pending, edit details, make or remove admin, delete; long-press for bulk actions; export CSV of everyone, the current list or a selection
+  - Activity: log of every admin action (who did what, when)
+  - Settings: require approval on/off, exports, list of admins
 - News tab: admins post, pin, edit and delete announcements; approved members read them
 - New sign-ups start as pending and see a waiting screen until an admin approves them
 - Members directory: search by name, city, work or organisation; filter by state
@@ -19,7 +22,7 @@ and browse a searchable directory.
 ## Setup
 1. `flutter create --org io.dhartiputra --project-name dhartiputra .` (run inside this folder; adds android/ios/windows runners and keeps lib/)
 2. `flutter pub get`
-3. Supabase: SQL Editor -> run `supabase/schema.sql`, then `supabase/admin.sql`, then `supabase/admin_tools.sql`
+3. Supabase: SQL Editor -> run `supabase/schema.sql`, then `supabase/admin.sql`, then `supabase/admin_tools.sql`, then `supabase/admin_panel.sql`
 4. Put your URL and anon key in `lib/config.dart` (or pass `--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...`)
 5. `flutter run`
 6. Sign in, save your own profile, then make yourself the first admin in the SQL Editor:
@@ -27,7 +30,7 @@ and browse a searchable directory.
    Restart the app and the Admin tab appears.
 
 ## CSV export
-Admin tab -> download icon. On Android/iOS it opens the share sheet; on Windows it saves to your Downloads folder.
+Admin -> Members -> menu (or Settings). On Android/iOS it opens the share sheet; on Windows it saves to your Downloads folder.
 The file has a BOM so Excel shows Hindi text correctly. Exports include date of birth, so treat the file as private.
 
 ## GitHub Actions

@@ -1,27 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
+import 'admin_members.dart';
 import 'csv_export.dart';
 import 'main.dart' show sb;
-import 'profile_view.dart';
 import 'theme.dart';
-import 'wizard.dart';
 
+typedef LogFn = Future<void> Function(String action, [String? target]);
+
+/// The full admin panel: Overview, Members, Activity, Settings.
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key});
+  const AdminScreen({super.key, required this.adminName});
+  final String adminName;
   @override
   State<AdminScreen> createState() => _AdminScreenState();
 }
 
-class _AdminScreenState extends State<AdminScreen> {
-  static const _cols = 'id,serial_no,title,first_name,second_name,surname,mob1,email,res_city,res_state,photo_url,status,created_at';
+class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStateMixin {
+  static const _cols = 'id,serial_no,title,first_name,second_name,surname,mob1,email,profession,org_name,'
+      'res_city,res_state,photo_url,status,is_admin,created_at';
+  late final TabController _tabs = TabController(length: 4, vsync: this);
+  final _filterReq = ValueNotifier<String>('all');
   List<Map<String, dynamic>> _rows = [];
-  String _filter = 'pending';
-  bool _loading = true, _failed = false, _exporting = false;
+  bool _loading = true, _failed = false;
+  int _logTick = 0;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _filterReq.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -30,7 +45,193 @@ class _AdminScreenState extends State<AdminScreen> {
       _failed = false;
     });
     try {
-      final r = await sb.from('profiles').select(_cols).order('created_at', ascending: false).limit(1000);
+      final all = <Map<String, dynamic>>[];
+      for (var from = 0;; from += 1000) {
+        final page = await sb.from('profiles').select(_cols).order('created_at', ascending: false).range(from, from + 999);
+        all.addAll(List<Map<String, dynamic>>.from(page));
+        if (page.length < 1000) break;
+      }
+      if (mounted) setState(() => _rows = all);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _log(String action, [String? target]) async {
+    try {
+      await sb.from('admin_log').insert({
+        'admin_id': sb.auth.currentUser?.id,
+        'admin_name': widget.adminName,
+        'action': action,
+        'target': target,
+      });
+      if (mounted) setState(() => _logTick++);
+    } catch (_) {/* logging must never block an action */}
+  }
+
+  void _review(String filter) {
+    _filterReq.value = filter;
+    _tabs.animateTo(1);
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+              child: Row(children: [
+                Text('Admin', style: Theme.of(context).textTheme.headlineMedium),
+                const Spacer(),
+                IconButton(tooltip: 'Reload', icon: const Icon(Icons.refresh), onPressed: _loading ? null : _load),
+              ]),
+            ),
+            TabBar(
+              controller: _tabs,
+              labelColor: paddy,
+              indicatorColor: turmeric,
+              unselectedLabelColor: soil.withValues(alpha: .6),
+              dividerColor: soil.withValues(alpha: .1),
+              tabs: const [Tab(text: 'Overview'), Tab(text: 'Members'), Tab(text: 'Activity'), Tab(text: 'Settings')],
+            ),
+            Expanded(
+              child: _failed
+                  ? Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Text('Couldn’t load members.'),
+                        const SizedBox(height: 12),
+                        FilledButton(onPressed: _load, child: const Text('Try again')),
+                      ]),
+                    )
+                  : _loading && _rows.isEmpty
+                      ? const Center(child: CircularProgressIndicator())
+                      : TabBarView(controller: _tabs, children: [
+                          _Overview(rows: _rows, onReview: _review),
+                          MembersTab(rows: _rows, filterReq: _filterReq, refresh: () => setState(() {}), reload: _load, log: _log),
+                          _ActivityTab(key: ValueKey(_logTick)),
+                          _SettingsTab(rows: _rows, log: _log),
+                        ]),
+            ),
+          ]),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------- Overview
+
+class _Overview extends StatelessWidget {
+  const _Overview({required this.rows, required this.onReview});
+  final List<Map<String, dynamic>> rows;
+  final void Function(String filter) onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    int n(bool Function(Map<String, dynamic>) t) => rows.where(t).length;
+    final pending = n((r) => r['status'] == 'pending');
+    final week = DateTime.now().subtract(const Duration(days: 7));
+    final joined = n((r) => (DateTime.tryParse('${r['created_at']}') ?? DateTime(2000)).isAfter(week));
+
+    final byState = <String, int>{};
+    for (final r in rows) {
+      final s = (r['res_state'] ?? '').toString().trim();
+      if (s.isNotEmpty) byState[s] = (byState[s] ?? 0) + 1;
+    }
+    final top = (byState.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).take(6).toList();
+
+    Widget tile(String label, int v, String filter) => InkWell(
+          onTap: () => onReview(filter),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: soil.withValues(alpha: .08))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text('$v', style: GoogleFonts.youngSerif(fontSize: 30, color: paddy)),
+              Text(label, style: TextStyle(color: soil.withValues(alpha: .65))),
+            ]),
+          ),
+        );
+
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      if (pending > 0)
+        InkWell(
+          onTap: () => onReview('pending'),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(color: turmeric.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Icon(Icons.hourglass_top, color: soil),
+              const SizedBox(width: 12),
+              Expanded(child: Text('$pending ${pending == 1 ? 'member is' : 'members are'} waiting for approval', style: const TextStyle(fontWeight: FontWeight.w600))),
+              const Text('Review', style: TextStyle(color: paddy, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 2.1,
+        children: [
+          tile('All members', rows.length, 'all'),
+          tile('Waiting for approval', pending, 'pending'),
+          tile('Approved', n((r) => r['status'] == 'approved'), 'approved'),
+          tile('Rejected', n((r) => r['status'] == 'rejected'), 'rejected'),
+          tile('Admins', n((r) => r['is_admin'] == true), 'admins'),
+          tile('Joined in 7 days', joined, 'all'),
+        ],
+      ),
+      const SizedBox(height: 26),
+      Text('Where members live', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 10),
+      if (top.isEmpty)
+        Text('No residence states recorded yet.', style: TextStyle(color: soil.withValues(alpha: .6)))
+      else
+        for (final e in top)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              SizedBox(width: 110, child: Text(e.key, overflow: TextOverflow.ellipsis)),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(value: e.value / top.first.value, minHeight: 10, color: paddy, backgroundColor: paddy.withValues(alpha: .1)),
+                ),
+              ),
+              SizedBox(width: 40, child: Text('${e.value}', textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w600))),
+            ]),
+          ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------- Activity
+
+class _ActivityTab extends StatefulWidget {
+  const _ActivityTab({super.key});
+  @override
+  State<_ActivityTab> createState() => _ActivityTabState();
+}
+
+class _ActivityTabState extends State<_ActivityTab> {
+  List<Map<String, dynamic>> _rows = [];
+  bool _loading = true, _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await sb.from('admin_log').select().order('created_at', ascending: false).limit(150);
       if (mounted) setState(() => _rows = List<Map<String, dynamic>>.from(r));
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -39,27 +240,72 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
-  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_failed) return const Center(child: Text('Couldn’t load the activity log.\nHave you run supabase/admin_panel.sql?', textAlign: TextAlign.center));
+    if (_rows.isEmpty) return const Center(child: Text('No admin actions yet.'));
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        itemCount: _rows.length,
+        separatorBuilder: (_, __) => Divider(height: 1, color: soil.withValues(alpha: .08)),
+        itemBuilder: (_, i) {
+          final r = _rows[i];
+          final when = DateFormat('d MMM, h:mm a').format(DateTime.parse(r['created_at']).toLocal());
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('${r['action']}${r['target'] != null ? ': ${r['target']}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: Text('${r['admin_name'] ?? 'An admin'}, $when'),
+          );
+        },
+      ),
+    );
+  }
+}
 
-  Future<void> _setStatus(Map<String, dynamic> m, String status) async {
+// ---------------------------------------------------------------- Settings
+
+class _SettingsTab extends StatefulWidget {
+  const _SettingsTab({required this.rows, required this.log});
+  final List<Map<String, dynamic>> rows;
+  final LogFn log;
+  @override
+  State<_SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<_SettingsTab> {
+  bool? _require;
+  bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSetting();
+  }
+
+  Future<void> _loadSetting() async {
     try {
-      await sb.from('profiles').update({'status': status}).eq('id', m['id']);
-      setState(() => m['status'] = status);
-      _toast('${m['first_name']} ${status == 'approved' ? 'approved' : 'moved to rejected'}.');
+      final r = await sb.from('app_settings').select().eq('key', 'require_approval').maybeSingle();
+      final v = r?['value'];
+      if (mounted) setState(() => _require = !(v == false || v == 'false'));
     } catch (_) {
-      _toast('Couldn’t update ${m['first_name']}. Check your connection and try again.');
+      if (mounted) setState(() => _require = true);
     }
   }
 
-  Future<void> _edit(Map<String, dynamic> m) async {
+  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  Future<void> _toggle(bool on) async {
+    final before = _require;
+    setState(() => _require = on);
     try {
-      final full = await sb.from('profiles').select().eq('id', m['id']).single();
-      if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => ProfileWizard(initial: full, targetId: m['id'], onSaved: _load),
-      ));
+      await sb.from('app_settings').upsert({'key': 'require_approval', 'value': on});
+      await widget.log(on ? 'Turned on approval for new members' : 'Turned off approval (new members join instantly)');
     } catch (_) {
-      _toast('Couldn’t open this profile. Try again.');
+      setState(() => _require = before);
+      _toast('Couldn’t save the setting. Have you run supabase/admin_panel.sql?');
     }
   }
 
@@ -74,118 +320,40 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
-  int _count(String s) => _rows.where((r) => r['status'] == s).length;
-
   @override
   Widget build(BuildContext context) {
-    final shown = _rows.where((r) => r['status'] == _filter).toList();
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
-            child: Row(children: [
-              Text('Admin', style: Theme.of(context).textTheme.headlineMedium),
-              const Spacer(),
-              if (_exporting)
-                const Padding(padding: EdgeInsets.all(12), child: SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)))
-              else
-                PopupMenuButton<String?>(
-                  tooltip: 'Export CSV',
-                  icon: const Icon(Icons.download_outlined),
-                  onSelected: (v) => _export(v == 'all' ? null : v),
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'approved', child: Text('Export approved members (CSV)')),
-                    PopupMenuItem(value: 'all', child: Text('Export everyone (CSV)')),
-                  ],
-                ),
-              IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-            child: Wrap(spacing: 8, children: [
-              for (final s in const ['pending', 'approved', 'rejected'])
-                ChoiceChip(
-                  label: Text('${s[0].toUpperCase()}${s.substring(1)} (${_count(s)})'),
-                  selected: _filter == s,
-                  selectedColor: paddy.withValues(alpha: .16),
-                  onSelected: (_) => setState(() => _filter = s),
-                ),
-            ]),
-          ),
-          Expanded(child: _body(shown)),
-        ]),
+    final admins = widget.rows.where((r) => r['is_admin'] == true).toList();
+    Widget section(String t) => Padding(
+          padding: const EdgeInsets.only(top: 26, bottom: 8),
+          child: Text(t, style: Theme.of(context).textTheme.titleLarge?.copyWith(color: paddy)),
+        );
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Text('Joining', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: paddy)),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Approve new members before they get access'),
+        subtitle: const Text('Turn off to let anyone who signs up see the directory straight away.'),
+        value: _require ?? true,
+        onChanged: _require == null ? null : _toggle,
       ),
-    );
-  }
-
-  Widget _body(List<Map<String, dynamic>> shown) {
-    if (_loading && _rows.isEmpty) return const Center(child: CircularProgressIndicator());
-    if (_failed) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Couldn’t load members.'),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: _load, child: const Text('Try again')),
-        ]),
-      );
-    }
-    if (shown.isEmpty) {
-      return Center(child: Text(_filter == 'pending' ? 'No one is waiting for approval.' : 'No $_filter members.'));
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        itemCount: shown.length,
-        separatorBuilder: (_, __) => Divider(height: 1, color: soil.withValues(alpha: .08)),
-        itemBuilder: (_, i) {
-          final m = shown[i];
-          final place = [m['res_city'], m['res_state']].where((e) => e != null && '$e'.isNotEmpty).join(', ');
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              InkWell(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => Scaffold(appBar: AppBar(), body: SafeArea(child: ProfileView(id: m['id']))),
-                )),
-                child: Row(children: [
-                  Avatar(url: m['photo_url'], name: '${m['first_name']} ${m['surname']}', radius: 24),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(fullName(m), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                      Text([m['mob1'], place].where((e) => e != null && '$e'.isNotEmpty).join('  |  '),
-                          style: TextStyle(color: soil.withValues(alpha: .65))),
-                    ]),
-                  ),
-                  Text('#${m['serial_no']}', style: TextStyle(color: soil.withValues(alpha: .45))),
-                ]),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                TextButton(onPressed: () => _edit(m), child: const Text('Edit details')),
-                const SizedBox(width: 4),
-                if (m['status'] != 'approved')
-                  FilledButton(
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                    onPressed: () => _setStatus(m, 'approved'),
-                    child: const Text('Approve'),
-                  ),
-                if (m['status'] != 'approved' && m['status'] != 'rejected') const SizedBox(width: 8),
-                if (m['status'] != 'rejected')
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), foregroundColor: brick),
-                    onPressed: () => _setStatus(m, 'rejected'),
-                    child: Text(m['status'] == 'approved' ? 'Remove access' : 'Reject'),
-                  ),
-              ]),
-            ]),
-          );
-        },
-      ),
-    );
+      section('Data'),
+      Wrap(spacing: 10, runSpacing: 10, children: [
+        OutlinedButton.icon(onPressed: _exporting ? null : () => _export(null), icon: const Icon(Icons.download_outlined), label: const Text('Export everyone (CSV)')),
+        OutlinedButton.icon(onPressed: _exporting ? null : () => _export('approved'), icon: const Icon(Icons.download_outlined), label: const Text('Export approved (CSV)')),
+      ]),
+      const SizedBox(height: 6),
+      Text('Exports include date of birth and contact details. Keep the files private.', style: TextStyle(color: soil.withValues(alpha: .6), fontSize: 13)),
+      section('Admins (${admins.length})'),
+      for (final a in admins)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Avatar(url: a['photo_url'], name: '${a['first_name']} ${a['surname']}', radius: 20),
+          title: Text(fullName(a)),
+          subtitle: Text(a['email'] ?? a['mob1'] ?? ''),
+        ),
+      Text('Add or remove admins from Members, in a member’s menu.', style: TextStyle(color: soil.withValues(alpha: .6), fontSize: 13)),
+      section('Account'),
+      OutlinedButton(onPressed: () => sb.auth.signOut(), child: const Text('Sign out')),
+    ]);
   }
 }
