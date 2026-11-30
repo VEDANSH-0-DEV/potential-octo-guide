@@ -85,69 +85,47 @@ jobs:
           open(p, 'w').write(s)
           PY
       # 1) Android's release lint check crashes on CI for many Flutter projects and isn't needed for the APK.
-      # 2) Some plugins (file picker, etc.) need a newer minimum Android than Flutter's default; 26 = Android 8.0.
-      # 3) Set compileSdk 36 on app and subprojects cleanly without afterEvaluate or unresolved AGP extension types.
+      # 2) Some plugins need a newer minimum Android than Flutter's default; 26 = Android 8.0.
+      # 3) Set compileSdk 36 on the app and patch file_picker's Android gradle file directly to compileSdk 36.
       - name: Adjust Android build settings
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, re
+          import glob, os, re
 
+          # 1. Patch app-level build.gradle(.kts)
           for p in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
               if not os.path.exists(p):
                   continue
               s = open(p).read()
               kts = p.endswith('.kts')
               if 'checkReleaseBuilds' not in s:
-                  if kts:
-                      block = '    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n'
-                  else:
-                      block = '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n'
+                  block = (
+                      '    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n'
+                      if kts else
+                      '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n'
+                  )
                   s = s.replace('android {\n', 'android {\n' + block, 1)
-              if 'flutter.minSdkVersion' in s:
-                  s = s.replace('flutter.minSdkVersion', '26')
-              else:
-                  print('WARNING: minSdk line not found in', p)
+              s = s.replace('flutter.minSdkVersion', '26')
               if kts:
                   s = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', s, count=1)
               else:
                   s = re.sub(r'compileSdk(Version)?\s+[^\n]+', 'compileSdk 36', s, count=1)
               open(p, 'w').write(s)
-              print('patched', p)
+              print("Patched app gradle:", p)
               break
 
-          for rp in ['android/build.gradle.kts', 'android/build.gradle']:
-              if not os.path.exists(rp):
-                  continue
-              rs = open(rp).read()
-              if rp.endswith('.kts'):
-                  snippet = (
-                      '\nsubprojects {\n'
-                      '    plugins.withId("com.android.library") {\n'
-                      '        extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {\n'
-                      '            compileSdk = 36\n'
-                      '        }\n'
-                      '    }\n'
-                      '}\n'
-                  )
-                  marker = 'com.android.build.api.dsl.LibraryExtension'
-              else:
-                  snippet = (
-                      '\nsubprojects {\n'
-                      '    afterEvaluate { project ->\n'
-                      '        if (project.hasProperty("android")) {\n'
-                      '            project.android {\n'
-                      '                compileSdkVersion 36\n'
-                      '            }\n'
-                      '        }\n'
-                      '    }\n'
-                      '}\n'
-                  )
-                  marker = 'compileSdkVersion'
-              if marker not in rs:
-                  open(rp, 'w').write(rs + snippet)
-                  print('patched', rp)
-              break
+          # 2. Patch file_picker's own Android build.gradle / build.gradle.kts in pub cache
+          pub_cache = os.environ.get('PUB_CACHE', os.path.expanduser('~/.pub-cache'))
+          candidates = glob.glob(os.path.join(pub_cache, 'hosted', '**', 'file_picker-*', 'android', 'build.gradle*'), recursive=True)
+          print("Found file_picker gradle files:", candidates)
+          for fp in candidates:
+              fs = open(fp).read()
+              updated = re.sub(r'\bcompileSdk(Version)?\s*=?\s*(3[0-5]|[12][0-9])\b', 'compileSdk = 36' if fp.endswith('.kts') else 'compileSdkVersion 36', fs)
+              updated = re.sub(r'\bcompileSdk\s*=\s*flutter\.compileSdkVersion\b', 'compileSdk = 36', updated)
+              if updated != fs:
+                  open(fp, 'w').write(updated)
+                  print("Patched file_picker gradle:", fp)
           PY
       - name: Build APK
         shell: bash
