@@ -58,14 +58,20 @@ jobs:
       - run: rm -rf test
         shell: bash
       - run: flutter pub get
+      # Puts the DP logo on the app icon. If it fails the build carries on with the default icon.
+      - name: Generate app icons
+        continue-on-error: true
+        run: dart run flutter_launcher_icons
       # flutter create leaves INTERNET out of the release manifest, so a release APK can't reach Supabase.
       # This also registers the Google sign-in return link.
       - name: Configure Android manifest
         shell: bash
         run: |
           python3 - <<'PY'
+          import re
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p).read()
+          s = re.sub(r'android:label="[^"]*"', 'android:label="Parivar Parichay"', s, count=1)
           if 'android.permission.INTERNET' not in s:
               s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           if 'login-callback' not in s:
@@ -77,8 +83,9 @@ jobs:
                 '            </intent-filter>\n          </activity>', 1)
           open(p, 'w').write(s)
           PY
-      # Android's release lint check crashes on CI for many Flutter projects and isn't needed to build the APK.
-      - name: Turn off release lint
+      # 1) Android's release lint check crashes on CI for many Flutter projects and isn't needed for the APK.
+      # 2) Some plugins (file picker, etc.) need a newer minimum Android than Flutter's default; 26 = Android 8.0.
+      - name: Adjust Android build settings
         shell: bash
         run: |
           python3 - <<'PY'
@@ -87,13 +94,18 @@ jobs:
               if not os.path.exists(p):
                   continue
               s = open(p).read()
+              kts = p.endswith('.kts')
               if 'checkReleaseBuilds' not in s:
-                  if p.endswith('.kts'):
+                  if kts:
                       block = '    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n'
                   else:
                       block = '    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n'
                   s = s.replace('android {\n', 'android {\n' + block, 1)
-                  open(p, 'w').write(s)
+              if 'flutter.minSdkVersion' in s:
+                  s = s.replace('flutter.minSdkVersion', '26')
+              else:
+                  print('WARNING: minSdk line not found in', p)
+              open(p, 'w').write(s)
               print('patched', p)
               break
           PY
@@ -123,6 +135,13 @@ jobs:
       - run: rm -rf test
         shell: bash
       - run: flutter pub get
+      # Puts the DP logo on the app icon. If it fails the build carries on with the default icon.
+      - name: Generate app icons
+        continue-on-error: true
+        run: dart run flutter_launcher_icons
+      - name: Name the app
+        shell: bash
+        run: sed -i 's/L"dhartiputra"/L"Parivar Parichay"/' windows/runner/main.cpp
       - name: Build Windows
         shell: bash
         run: |
