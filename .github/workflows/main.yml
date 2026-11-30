@@ -76,20 +76,23 @@ jobs:
               s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
           if 'login-callback' not in s:
               s = s.replace('</activity>', '<intent-filter>\n'
-                '              <action android:name="android.intent.action.VIEW"/>\n'
-                '              <category android:name="android.intent.category.DEFAULT"/>\n'
-                '              <category android:name="android.intent.category.BROWSABLE"/>\n'
-                '              <data android:scheme="io.dhartiputra.app" android:host="login-callback"/>\n'
-                '            </intent-filter>\n          </activity>', 1)
+                            '              <action android:name="android.intent.action.VIEW"/>\n'
+                            '              <category android:name="android.intent.category.DEFAULT"/>\n'
+                            '              <category android:name="android.intent.category.BROWSABLE"/>\n'
+                            '              <data android:scheme="io.dhartiputra.app" android:host="login-callback"/>\n'
+                            '            </intent-filter>\n'
+                            '          </activity>', 1)
           open(p, 'w').write(s)
           PY
       # 1) Android's release lint check crashes on CI for many Flutter projects and isn't needed for the APK.
       # 2) Some plugins (file picker, etc.) need a newer minimum Android than Flutter's default; 26 = Android 8.0.
+      # 3) Force compileSdk 36 on both app and plugin subprojects (e.g., file_picker vs flutter_plugin_android_lifecycle).
       - name: Adjust Android build settings
         shell: bash
         run: |
           python3 - <<'PY'
-          import os
+          import os, re
+
           for p in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
               if not os.path.exists(p):
                   continue
@@ -105,8 +108,45 @@ jobs:
                   s = s.replace('flutter.minSdkVersion', '26')
               else:
                   print('WARNING: minSdk line not found in', p)
+              if kts:
+                  s = re.sub(r'compileSdk\s*=\s*[^\n]+', 'compileSdk = 36', s, count=1)
+              else:
+                  s = re.sub(r'compileSdk(Version)?\s+[^\n]+', 'compileSdk 36', s, count=1)
               open(p, 'w').write(s)
               print('patched', p)
+              break
+
+          for rp in ['android/build.gradle.kts', 'android/build.gradle']:
+              if not os.path.exists(rp):
+                  continue
+              rs = open(rp).read()
+              if rp.endswith('.kts'):
+                  snippet = (
+                      '\nsubprojects {\n'
+                      '    afterEvaluate {\n'
+                      '        if (plugins.hasPlugin("com.android.library") || plugins.hasPlugin("com.android.application")) {\n'
+                      '            extensions.configure<com.android.build.gradle.BaseExtension> {\n'
+                      '                compileSdkVersion(36)\n'
+                      '            }\n'
+                      '        }\n'
+                      '    }\n'
+                      '}\n'
+                  )
+              else:
+                  snippet = (
+                      '\nsubprojects {\n'
+                      '    afterEvaluate { project ->\n'
+                      '        if (project.hasProperty("android")) {\n'
+                      '            project.android {\n'
+                      '                compileSdkVersion 36\n'
+                      '            }\n'
+                      '        }\n'
+                      '    }\n'
+                      '}\n'
+                  )
+              if 'compileSdkVersion' not in rs:
+                  open(rp, 'w').write(rs + snippet)
+                  print('patched', rp)
               break
           PY
       - name: Build APK
