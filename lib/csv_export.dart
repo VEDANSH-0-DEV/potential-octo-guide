@@ -77,20 +77,25 @@ Future<String> exportProfilesCsv({String? status, List<String>? ids}) async {
     ].map(_cell).join(','));
   }
 
-  // BOM so Excel reads Hindi and other non-English text correctly.
-  final bytes = [0xEF, 0xBB, 0xBF, ...utf8.encode(lines.join('\r\n'))];
-  final name = 'dhartiputra_${ids != null ? 'selected' : (status ?? 'all')}_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
+  final name = 'parivar_parichay_${ids != null ? 'selected' : (status ?? 'all')}_${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv';
+  final where = await saveCsvFile(name, lines.join('\r\n'));
+  return '${rows.length} members exported. $where';
+}
 
+/// Shares the file (Android/iOS) or saves it to Downloads (Windows). Returns a short message.
+Future<String> saveCsvFile(String name, String content) async {
+  // BOM so Excel reads Hindi and other non-English text correctly.
+  final bytes = [0xEF, 0xBB, 0xBF, ...utf8.encode(content)];
   if (Platform.isAndroid || Platform.isIOS) {
     final file = File('${(await getTemporaryDirectory()).path}/$name');
     await file.writeAsBytes(bytes);
     await Share.shareXFiles([XFile(file.path, mimeType: 'text/csv')], subject: name);
-    return '${rows.length} members exported.';
+    return 'Choose where to save it.';
   }
   final dir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
   final file = File('${dir.path}${Platform.pathSeparator}$name');
   await file.writeAsBytes(bytes);
-  return '${rows.length} members saved to ${file.path}';
+  return 'Saved to ${file.path}';
 }
 
 // Used by the admin screen for the age column in lists.

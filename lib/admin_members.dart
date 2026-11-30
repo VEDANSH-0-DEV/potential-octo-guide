@@ -107,7 +107,6 @@ class _MembersTabState extends State<MembersTab> {
         ),
       ),
     );
-    c.dispose();
     return r == true;
   }
 

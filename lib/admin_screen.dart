@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import 'admin_import.dart';
 import 'admin_members.dart';
 import 'csv_export.dart';
 import 'main.dart' show sb;
@@ -20,7 +21,7 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStateMixin {
   static const _cols = 'id,serial_no,title,first_name,second_name,surname,mob1,email,profession,org_name,'
       'res_city,res_state,photo_url,status,is_admin,created_at';
-  late final TabController _tabs = TabController(length: 4, vsync: this);
+  late final TabController _tabs = TabController(length: 5, vsync: this);
   final _filterReq = ValueNotifier<String>('all');
   List<Map<String, dynamic>> _rows = [];
   bool _loading = true, _failed = false;
@@ -95,7 +96,9 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               indicatorColor: turmeric,
               unselectedLabelColor: soil.withValues(alpha: .6),
               dividerColor: soil.withValues(alpha: .1),
-              tabs: const [Tab(text: 'Overview'), Tab(text: 'Members'), Tab(text: 'Activity'), Tab(text: 'Settings')],
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: const [Tab(text: 'Overview'), Tab(text: 'Members'), Tab(text: 'Import'), Tab(text: 'Activity'), Tab(text: 'Settings')],
             ),
             Expanded(
               child: _failed
@@ -111,6 +114,10 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                       : TabBarView(controller: _tabs, children: [
                           _Overview(rows: _rows, onReview: _review),
                           MembersTab(rows: _rows, filterReq: _filterReq, refresh: () => setState(() {}), reload: _load, log: _log),
+                          ImportTab(
+                            existingEmails: _rows.map((r) => '${r['email'] ?? ''}'.toLowerCase()).where((e) => e.isNotEmpty).toSet(),
+                            log: _log,
+                          ),
                           _ActivityTab(key: ValueKey(_logTick)),
                           _SettingsTab(rows: _rows, log: _log),
                         ]),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:google_fonts/google_fonts.dart' show GoogleFonts;
+import 'package:supabase_flutter/supabase_flutter.dart' show UserAttributes;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'main.dart' show sb;
@@ -21,6 +22,35 @@ class _ProfileViewState extends State<ProfileView> {
 
   Future<void> _open(String scheme, String value) =>
       launchUrl(Uri(scheme: scheme, path: value.replaceAll(' ', '')));
+
+  Future<void> _changePassword() async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Choose a new password'),
+        content: TextField(controller: c, obscureText: true, decoration: const InputDecoration(labelText: 'New password (8+ characters)')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    final pw = c.text;
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (pw.length < 8) {
+      messenger.showSnackBar(const SnackBar(content: Text('Use at least 8 characters.')));
+      return;
+    }
+    try {
+      await sb.auth.updateUser(UserAttributes(password: pw, data: {'needs_pw_change': false}));
+      messenger.showSnackBar(const SnackBar(content: Text('Password changed.')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Couldn’t change the password. Try again.')));
+    }
+    if (mounted) setState(() {});
+  }
 
   Future<void> _edit(Map<String, dynamic> p) async {
     await Navigator.of(context).push(MaterialPageRoute(
@@ -59,6 +89,16 @@ class _ProfileViewState extends State<ProfileView> {
                   style: TextStyle(color: soil.withValues(alpha: .6)),
                 ),
                 const SizedBox(height: 16),
+                if (widget.isMe && sb.auth.currentUser?.userMetadata?['needs_pw_change'] == true)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(color: turmeric.withValues(alpha: .18), borderRadius: BorderRadius.circular(12)),
+                    child: Row(children: [
+                      const Expanded(child: Text('Your password is still your mobile number. Choose your own to keep your account safe.')),
+                      TextButton(onPressed: _changePassword, child: const Text('Change')),
+                    ]),
+                  ),
                 if (widget.isMe)
                   Row(children: [
                     Expanded(child: FilledButton(onPressed: () => _edit(p), child: const Text('Edit profile'))),
@@ -72,6 +112,8 @@ class _ProfileViewState extends State<ProfileView> {
                       child: const Text('Sign out'),
                     ),
                   ]),
+                if (widget.isMe)
+                  Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: _changePassword, child: const Text('Change password'))),
                 _section('Reach them', [
                   _tap('Mobile', p['mob1'], () => _open('tel', p['mob1'])),
                   _tap('Mobile 2', p['mob2'], () => _open('tel', p['mob2'] ?? '')),

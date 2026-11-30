@@ -16,14 +16,14 @@ final sb = Supabase.instance.client;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: AppConfig.url, anonKey: AppConfig.anonKey);
-  runApp(const DhartiputraApp());
+  runApp(const ParivarParichayApp());
 }
 
-class DhartiputraApp extends StatelessWidget {
-  const DhartiputraApp({super.key});
+class ParivarParichayApp extends StatelessWidget {
+  const ParivarParichayApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Dhartiputra',
+        title: 'Parivar Parichay',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const Gate(),
@@ -54,8 +54,17 @@ class ProfileGate extends StatefulWidget {
 class _ProfileGateState extends State<ProfileGate> {
   late Future<Map<String, dynamic>?> _me = _load();
 
-  Future<Map<String, dynamic>?> _load() =>
-      sb.from('profiles').select().eq('id', widget.uid).maybeSingle();
+  Future<Map<String, dynamic>?> _load() async {
+    var p = await sb.from('profiles').select().eq('id', widget.uid).maybeSingle();
+    if (p == null) {
+      // Someone from an imported CSV signing in for the first time gets their profile created here.
+      try {
+        final claimed = await sb.rpc('claim_import');
+        if (claimed == true) p = await sb.from('profiles').select().eq('id', widget.uid).maybeSingle();
+      } catch (_) {/* not an imported member: they'll fill in the wizard */}
+    }
+    return p;
+  }
 
   void _reload() => setState(() => _me = _load());
 

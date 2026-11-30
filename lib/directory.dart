@@ -78,6 +78,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(children: [
+                const AppLogo(size: 36),
+                const SizedBox(width: 12),
                 Text('Members', style: Theme.of(context).textTheme.headlineMedium),
                 const Spacer(),
                 if (!_loading) Text('${_rows.length} found', style: TextStyle(color: soil.withValues(alpha: .6))),
