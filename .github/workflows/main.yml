@@ -86,7 +86,7 @@ jobs:
           PY
       # 1) Android's release lint check crashes on CI for many Flutter projects and isn't needed for the APK.
       # 2) Some plugins (file picker, etc.) need a newer minimum Android than Flutter's default; 26 = Android 8.0.
-      # 3) Force compileSdk 36 on both app and plugin subprojects using plugin hooks (no afterEvaluate).
+      # 3) Set compileSdk 36 on app and subprojects cleanly without afterEvaluate or unresolved AGP extension types.
       - name: Adjust Android build settings
         shell: bash
         run: |
@@ -124,17 +124,13 @@ jobs:
                   snippet = (
                       '\nsubprojects {\n'
                       '    plugins.withId("com.android.library") {\n'
-                      '        configure<com.android.build.gradle.LibraryExtension> {\n'
-                      '            compileSdk = 36\n'
-                      '        }\n'
-                      '    }\n'
-                      '    plugins.withId("com.android.application") {\n'
-                      '        configure<com.android.build.gradle.ApplicationExtension> {\n'
+                      '        extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {\n'
                       '            compileSdk = 36\n'
                       '        }\n'
                       '    }\n'
                       '}\n'
                   )
+                  marker = 'com.android.build.api.dsl.LibraryExtension'
               else:
                   snippet = (
                       '\nsubprojects {\n'
@@ -147,7 +143,8 @@ jobs:
                       '    }\n'
                       '}\n'
                   )
-              if 'plugins.withId("com.android.library")' not in rs and 'compileSdkVersion' not in rs:
+                  marker = 'compileSdkVersion'
+              if marker not in rs:
                   open(rp, 'w').write(rs + snippet)
                   print('patched', rp)
               break
